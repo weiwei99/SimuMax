@@ -53,6 +53,18 @@ Recommended order:
 1. search `micro_batch_size` / `micro_batch_num` first
 2. only then expand into a small `tp/pp` strategy sweep
 
+## 6. Simulate inference serving
+
+- [inference.md](./inference.md) / [inference-zh.md](./inference-zh.md)
+- [configs/inference](../configs/inference)
+- [examples/infer_feature_compare.py](../examples/infer_feature_compare.py)
+
+Request-level continuous-batching inference (prefill/decode, paged KV cache) for
+dense and MoE/MLA models, with chunked prefill, PD disaggregation, MTP/speculative
+decoding and FP8/INT KV quantization. Reports TTFT / TPOT / throughput / MBU /
+max-batch. See the calibration note in `inference.md` before trusting absolute
+decode latency.
+
 ## Benchmarks
 
 - Release notes: [release_v1.2.md](./release_v1.2.md)

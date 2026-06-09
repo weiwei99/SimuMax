@@ -1066,6 +1066,16 @@ class ModelConfig(Config):
     moe_pad_expert_input_to_capacity:bool = True
     capacity:int = 1
     group_linear_mode:str = "parallel"
+    # --- inference / serving extension (additive; defaults preserve training) ---
+    mtp_module_num: int = 0   # number of Multi-Token-Prediction modules (DeepSeek/GLM)
+    mtp_layer_num: int = 0    # transformer layers inside each MTP module
+    sparse_attention: Optional[dict] = None  # DSA / DeepSeek-V4 hybrid attention descriptor
+    o_lora_rank: Optional[int] = None  # DeepSeek-V4 output low-rank projection
+    o_groups: Optional[int] = None     # DeepSeek-V4 grouped output projection
+    partial_rotary_factor: Optional[float] = None  # GLM-style partial RoPE
+    qkv_bias: bool = False
+    post_self_attn_layernorm: bool = False
+    mlp_bias: bool = False
     make_vocab_size_divisible_by = 128 # default is 128 in megatron
     padded_vocab_size = True # When tokinzer is NullTokenizer, pad vocab size to make it divisible by make_vocab_size_divisible_by * tp_size in Megatron
     
@@ -1154,6 +1164,84 @@ class ModelConfig(Config):
             print(f"1layer={res/self.layer_num}; embdedding={3 * 2 * (self.hidden_size * self.vocab_size)}")
         res += 3 * 2 * (self.hidden_size * self.vocab_size)  #for linear in ce
         return res
+
+    # --- DeepSeek Sparse Attention (DSA) descriptor accessors ---
+    @property
+    def is_dsa(self) -> bool:
+        return bool(self.sparse_attention) and self.sparse_attention.get("type") == "dsa"
+
+    @property
+    def dsa_index_topk(self):
+        return self.sparse_attention.get("index_topk") if self.is_dsa else None
+
+    @property
+    def dsa_index_n_heads(self):
+        return self.sparse_attention.get("index_n_heads") if self.is_dsa else None
+
+    @property
+    def dsa_index_head_dim(self):
+        return self.sparse_attention.get("index_head_dim") if self.is_dsa else None
+
+    # --- DeepSeek-V4 hybrid attention (CSA + HCA + sliding window) accessors ---
+    @property
+    def is_dsv4(self) -> bool:
+        return bool(self.sparse_attention) and self.sparse_attention.get("type") == "dsv4_hybrid"
+
+    @property
+    def dsv4_compress_ratios(self):
+        return self.sparse_attention.get("compress_ratios") if self.is_dsv4 else None
+
+    @property
+    def dsv4_sliding_window(self):
+        return self.sparse_attention.get("sliding_window") if self.is_dsv4 else None
+
+    @property
+    def dsv4_index_topk(self):
+        return self.sparse_attention.get("index_topk") if self.is_dsv4 else None
+
+    @property
+    def dsv4_index_n_heads(self):
+        return self.sparse_attention.get("index_n_heads") if self.is_dsv4 else None
+
+    @property
+    def dsv4_index_head_dim(self):
+        return self.sparse_attention.get("index_head_dim") if self.is_dsv4 else None
+
+    def kv_cache_bytes_per_token(self, tp_size: int = 1, kv_cache_dtype: str = "bf16") -> float:
+        """Per-token KV-cache footprint on one device, summed over all layers (bytes).
+
+        Single source of truth for inference KV-cache memory.
+        - MHA/GQA: cache K and V, one vector per kv-head; kv-heads shard across TP.
+        - MLA: cache only the compressed latent (``kv_lora_rank``) plus the decoupled
+          RoPE key (``qk_pos_emb_head_dim``) per token per layer, replicated across TP.
+          This compressed cache is the dominant memory advantage of MLA serving.
+        - DSA: additionally caches a small fp8 indexer key (``index_head_dim``) per
+          token per layer for the lightning indexer.
+        """
+        elem = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8": 1, "int8": 1}.get(kv_cache_dtype, 2)
+        if self.is_dsv4:
+            # DeepSeek-V4: per-layer compressed MQA KV (head_dim per compressed entry,
+            # one entry per `compress_ratio` tokens). Window-only layers (ratio 0) hold a
+            # constant window -> ~0 per token. CSA layers add a small fp8 indexer key cache.
+            total = 0.0
+            for r in self.dsv4_compress_ratios:
+                if not r:
+                    continue
+                total += self.head_size / r * elem
+                if r == 4:
+                    total += (self.dsv4_index_head_dim or 0) / r * 1  # fp8 indexer keys
+            return total
+        if self.attention_type == "mla":
+            per_token_per_layer = self.kv_lora_rank + (self.qk_pos_emb_head_dim or 0)
+        else:
+            kv_heads = self.kv_head_num
+            if tp_size and tp_size > 1:
+                kv_heads = kv_heads / tp_size
+            per_token_per_layer = 2 * kv_heads * self.head_size
+        total = per_token_per_layer * self.layer_num * elem
+        if self.is_dsa:
+            total += self.dsa_index_head_dim * self.layer_num * 1  # fp8 indexer keys
+        return total
 
     @property
     def mlp_elements(self):

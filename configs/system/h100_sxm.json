@@ -1,0 +1,227 @@
+{
+    "sys_name": "h100_sxm_bf16",
+    "num_per_node": 8,
+    "accelerator": {
+        "backend": "cuda",
+        "mem_gbs": 80,
+        "op": {
+            "matmul": {
+                "tflops": 989,
+                "efficient_factor": 0.7,
+                "accurate_efficient_factor": {}
+            },
+            "fp8_matmul": {
+                "tflops": 1979,
+                "efficient_factor": 0.7,
+                "accurate_efficient_factor": {}
+            },
+            "group_matmul": {
+                "tflops": 989,
+                "efficient_factor": 0.55,
+                "accurate_efficient_factor": {}
+            },
+            "fp8_group_matmul": {
+                "tflops": 1979,
+                "efficient_factor": 0.55,
+                "accurate_efficient_factor": {}
+            },
+            "sdp_fwd": {
+                "tflops": 989,
+                "efficient_factor": 0.62,
+                "accurate_efficient_factor": {}
+            },
+            "sdp_bwd": {
+                "tflops": 989,
+                "efficient_factor": 0.6,
+                "accurate_efficient_factor": {}
+            },
+            "default": {
+                "tflops": 989,
+                "efficient_factor": 0.6,
+                "accurate_efficient_factor": {}
+            }
+        },
+        "bandwidth": {
+            "default": {
+                "efficient_factor": 0.85,
+                "gbps": 3350,
+                "latency_us": 30
+            },
+            "permute_fwd": {
+                "efficient_factor": 0.5008136513816437,
+                "gbps": 3350,
+                "latency_us": 30
+            },
+            "permute_bwd": {
+                "efficient_factor": 0.5108178337365621,
+                "gbps": 3350,
+                "latency_us": 30
+            },
+            "ce": {
+                "efficient_factor": 0.3246108444537549,
+                "gbps": 3350,
+                "latency_us": 30
+            },
+            "ce_fusion": {
+                "efficient_factor": 0.2795145022199592,
+                "gbps": 3350,
+                "latency_us": 30
+            }
+        },
+        "mode": "roofline"
+    },
+    "FC8": false,
+    "networks": {
+        "intra_with_pcie": false,
+        "low_intra_node": {
+            "processor_usage": 0.0,
+            "bandwidth": {
+                "efficient_factor": 0.75,
+                "gbps": 900,
+                "latency_us": 8.0
+            },
+            "op": {
+                "all_reduce": {
+                    "scale": 2,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "all_gather": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "reduce_scatter": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "p2p": {
+                    "scale": 1,
+                    "offset": 0,
+                    "efficient_factor": 0.75,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "all2all": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                }
+            }
+        },
+        "high_intra_node": {
+            "processor_usage": 0.0,
+            "bandwidth": {
+                "efficient_factor": 0.75,
+                "gbps": 900,
+                "latency_us": 5.0
+            },
+            "op": {
+                "all_reduce": {
+                    "scale": 2,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 5.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "all_gather": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 5.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "reduce_scatter": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 5.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "p2p": {
+                    "scale": 1,
+                    "offset": 0,
+                    "efficient_factor": 0.75,
+                    "latency_us": 5.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "all2all": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.75,
+                    "latency_us": 5.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                }
+            }
+        },
+        "inter_node": {
+            "processor_usage": 0.0,
+            "bandwidth": {
+                "efficient_factor": 0.7,
+                "gbps": 50,
+                "latency_us": 8.0
+            },
+            "op": {
+                "all_reduce": {
+                    "scale": 2,
+                    "offset": -1,
+                    "efficient_factor": 0.7,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "all_gather": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.7,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "reduce_scatter": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.7,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "p2p": {
+                    "scale": 1,
+                    "offset": 0,
+                    "efficient_factor": 0.7,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                },
+                "all2all": {
+                    "scale": 1,
+                    "offset": -1,
+                    "efficient_factor": 0.7,
+                    "latency_us": 8.0,
+                    "fixed_latency_us": 0.0,
+                    "fixed_latency_us_by_comm_num": {}
+                }
+            }
+        }
+    }
+}

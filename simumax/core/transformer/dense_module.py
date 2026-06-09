@@ -1509,6 +1509,25 @@ class CoreAttention(MetaModule):
         self._model_info.dense_grad_bytes = 0
         self._model_info.dense_state_bytes = 0
 
+    def _infer_attn_meta(self, seq_len):
+        """Read optional inference annotations off the attention input tensor.
+
+        The inference cost kernel (decode / chunked-prefill) tags the core-attn
+        input ``TensorSize`` with ``q_len`` (query tokens this step), ``kv_len``
+        (KV-cache context length), ``attn_causal_factor`` and ``kv_cache_elem_size``
+        (bytes/elem of the KV cache, e.g. fp8/int8). When those attributes are
+        absent — i.e. the training path — the defaults reproduce the original
+        ``seq_len`` self-attention exactly, so training cost stays byte-identical.
+
+        Returns ``(q_len, kv_len, causal_factor, kv_elem_size)``.
+        """
+        inp = self.input_info.tensors[0]
+        q_len = getattr(inp, "q_len", seq_len)
+        kv_len = getattr(inp, "kv_len", seq_len)
+        causal_factor = getattr(inp, "attn_causal_factor", 1.0)
+        kv_elem_size = getattr(inp, "kv_cache_elem_size", self.element_size)
+        return q_len, kv_len, causal_factor, kv_elem_size
+
     def _comp_leaf_flops_info(self):
         seq_len = self.input_info.tensors[0].size(1)
         if self.strategy.cp_size > 1:
@@ -1525,10 +1544,12 @@ class CoreAttention(MetaModule):
         else:
             head_num = self.head_num
         batch_size = self.input_info.tensors[0].size(0)
+        q_len, kv_len, causal_factor, _ = self._infer_attn_meta(seq_len)
         base_flops = (
-            2 * batch_size * head_num * self.head_size * seq_len * seq_len
+            2 * batch_size * head_num * self.head_size * q_len * kv_len
         )  # 1 bmm
         base_flops *= 1 - self.attention_sparse_ratio
+        base_flops *= causal_factor
         # fwd is calculated by 2 bmm, bwd is calculated by 4 bmm
         self._compute_info.fwd_flops = 2 * base_flops
         self._compute_info.recompute_flops = (
@@ -1544,25 +1565,31 @@ class CoreAttention(MetaModule):
         batch_size = self.input_info.tensors[0].size(0)
         seq_len = self.input_info.tensors[0].size(1)
         hidden_size = self.input_info.tensors[0].size(2)
-        q_size = batch_size * self.head_num * seq_len * self.head_size
-        k_size = q_size
-        v_size = q_size
+        q_len, kv_len, _, kv_elem_size = self._infer_attn_meta(seq_len)
+        # Q/output/LSE scale with the query tokens of this step (=seq_len in
+        # training, =1 or draft_depth in decode); K/V are the full KV-cache read.
+        q_size = batch_size * self.head_num * q_len * self.head_size
+        k_size = batch_size * self.head_num * kv_len * self.head_size
+        v_size = batch_size * self.head_num * kv_len * self.head_size
         # output_grad_size = batch_size * seq_len * hidden_size
-        output_grad_size = batch_size * seq_len * self.head_num * self.head_size
-        lse_size = batch_size * self.head_num * seq_len
+        output_grad_size = batch_size * q_len * self.head_num * self.head_size
+        lse_size = batch_size * self.head_num * q_len
         if self.use_flash_sdp:
+            # K/V are read from the (possibly quantized) KV cache; the rest live
+            # in the activation dtype. kv_elem_size defaults to element_size so
+            # the training path is unchanged.
             self._compute_info.fwd_accessed_mem = (
-                q_size + k_size + v_size + output_grad_size + lse_size
-            ) * self.element_size
+                q_size + output_grad_size + lse_size
+            ) * self.element_size + (k_size + v_size) * kv_elem_size
             self._compute_info.bwd_grad_act_accessed_mem = (
-                2 * q_size + 2 * k_size + 2 * v_size + output_grad_size + lse_size
-            ) * self.element_size
+                2 * q_size + output_grad_size + lse_size
+            ) * self.element_size + (2 * k_size + 2 * v_size) * kv_elem_size
             self._compute_info.bwd_grad_w_accessed_mem = 0
             self._compute_info.recompute_accessed_mem = (
                 self._compute_info.fwd_accessed_mem if self.enable_recompute else 0
             )
             return
-        softmax_size = batch_size * self.head_num * seq_len * seq_len
+        softmax_size = batch_size * self.head_num * q_len * kv_len
         self._compute_info.fwd_accessed_mem += (
             q_size + k_size + softmax_size
         ) * self.element_size
@@ -1644,11 +1671,13 @@ class MLACoreAttention(CoreAttention):
         else:
             head_num = self.head_num
         batch_size = self.input_info.tensors[0].size(0) # s
+        q_len, kv_len, causal_factor, _ = self._infer_attn_meta(seq_len)
         base_flops = (
-            batch_size * head_num * self.head_size * seq_len * seq_len + 
-            batch_size * head_num * self.v_head_dim * seq_len * seq_len
+            batch_size * head_num * self.head_size * q_len * kv_len +
+            batch_size * head_num * self.v_head_dim * q_len * kv_len
         )  # 1 bmm
         base_flops *= 1 - self.attention_sparse_ratio
+        base_flops *= causal_factor
         # fwd is calculated by 2 bmm, bwd is calculated by 4 bmm
         self._compute_info.fwd_flops = 2 * base_flops
         self._compute_info.recompute_flops = (
@@ -1762,26 +1791,29 @@ class MLACoreAttention(CoreAttention):
         batch_size = self.input_info.tensors[0].size(0)
         seq_len = self.input_info.tensors[0].size(1)
         hidden_size = self.input_info.tensors[0].size(2)
-        q_size = batch_size * self.head_num * seq_len * self.head_size
-        k_size = q_size
-        v_size = batch_size * self.head_num * seq_len * self.v_head_dim
-        # output_grad_size = batch_size * seq_len * hidden_size   
+        q_len, kv_len, _, kv_elem_size = self._infer_attn_meta(seq_len)
+        q_size = batch_size * self.head_num * q_len * self.head_size
+        k_size = batch_size * self.head_num * kv_len * self.head_size
+        v_size = batch_size * self.head_num * kv_len * self.v_head_dim
+        # output_grad_size = batch_size * seq_len * hidden_size
         ##output_grad_size seems to be the result of A@V, so shape[2] should be n_head*d_v. TODO: check this, and verify corresponding part in CoreAttention
-        output_grad_size = batch_size * seq_len * self.v_head_dim * self.head_num 
-        lse_size = batch_size * self.head_num * seq_len
+        output_grad_size = batch_size * q_len * self.v_head_dim * self.head_num
+        lse_size = batch_size * self.head_num * q_len
         if self.use_flash_sdp:
+            # K/V are the (possibly quantized) KV-cache read; kv_elem_size
+            # defaults to element_size so training is byte-identical.
             self._compute_info.fwd_accessed_mem = (
-                q_size + k_size + v_size + output_grad_size + lse_size
-            ) * self.element_size
+                q_size + output_grad_size + lse_size
+            ) * self.element_size + (k_size + v_size) * kv_elem_size
             self._compute_info.bwd_grad_act_accessed_mem = (
-                2 * q_size + 2 * k_size + 2 * v_size + output_grad_size + lse_size
-            ) * self.element_size
+                2 * q_size + output_grad_size + lse_size
+            ) * self.element_size + (2 * k_size + 2 * v_size) * kv_elem_size
             self._compute_info.bwd_grad_w_accessed_mem = 0
             self._compute_info.recompute_accessed_mem = (
                 self._compute_info.fwd_accessed_mem if self.enable_recompute else 0
             )
             return
-        softmax_size = batch_size * self.head_num * seq_len * seq_len
+        softmax_size = batch_size * self.head_num * q_len * kv_len
         self._compute_info.fwd_accessed_mem += (
             q_size + k_size + softmax_size
         ) * self.element_size

@@ -272,7 +272,7 @@ class MetaModule(BaseModel, metaclass = PostInitMeta):
        there are no other calculations
     """
 
-    dtype_to_element_size = {"fp32": 4, "fp16": 2, "bf16": 2, "fp8": 1}
+    dtype_to_element_size = {"fp32": 4, "fp16": 2, "bf16": 2, "fp8": 1, "int8": 1}
     id_counter = 0
     def __init__(self, strategy:StrategyConfig, system:SystemConfig, specific_name='', parent_module = None) -> None:
         super().__init__(specific_name)
