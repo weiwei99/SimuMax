@@ -95,6 +95,7 @@ The machine-measurement path is slower and is mainly for users who care about ti
 - [docs/system.md](docs/system.md)
 - [docs/model.md](docs/model.md)
 - [docs/strategy.md](docs/strategy.md)
+- [docs/inference.md](docs/inference.md) — inference serving simulation (prefill/decode, KV cache, engine features)
 
 ## Usage Paths
 

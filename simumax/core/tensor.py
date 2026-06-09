@@ -8,6 +8,7 @@ BPE = dict(
     fp16 = 2,
     fp32 = 4,
     fp8 = 1,
+    int8 = 1,
     int32 = 4,
     int64 = 8
 )

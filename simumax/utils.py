@@ -35,15 +35,17 @@ def init_config_map(root):
         return config_files
     model_config_dir = os.path.join(root, 'models')
     strategy_config_dir = os.path.join(root, 'strategy')
-    system_config_dir = os.path.join(root, 'system')    
+    system_config_dir = os.path.join(root, 'system')
+    inference_config_dir = os.path.join(root, 'inference')
 
     models = get_config_files(model_config_dir)
     strategy = get_config_files(strategy_config_dir)
-    systems = get_config_files(system_config_dir)   
-    return models, strategy, systems
+    systems = get_config_files(system_config_dir)
+    inference = get_config_files(inference_config_dir)
+    return models, strategy, systems, inference
 
-RELEASE_MODELS, RELEASE_STRATEGY, RELEASE_SYSTEM = init_config_map(os.path.join(root, 'configs'))
-DEV_MODELS, DEV_STRATEGY, DEV_SYSTEM = init_config_map(os.path.join(root, 'develop', 'configs'))
+RELEASE_MODELS, RELEASE_STRATEGY, RELEASE_SYSTEM, RELEASE_INFERENCE = init_config_map(os.path.join(root, 'configs'))
+DEV_MODELS, DEV_STRATEGY, DEV_SYSTEM, DEV_INFERENCE = init_config_map(os.path.join(root, 'develop', 'configs'))
 
 def get_config(key, version, r_maps:dict, d_maps:dict, m_type):
     if version == 'release':
@@ -62,7 +64,10 @@ def get_simu_strategy_config(strategy_name, version='release'):
     return get_config(strategy_name, version, RELEASE_STRATEGY, DEV_STRATEGY, 'strategy')
 
 def get_simu_system_config(system_name, version='release'):
-    return get_config(system_name, version, RELEASE_SYSTEM, DEV_SYSTEM, 'system')    
+    return get_config(system_name, version, RELEASE_SYSTEM, DEV_SYSTEM, 'system')
+
+def get_simu_inference_config(inference_name, version='release'):
+    return get_config(inference_name, version, RELEASE_INFERENCE, DEV_INFERENCE, 'inference')
 
 def show_dict(maps:dict, headers):
     print(tabulate([[k, v] for i, (k, v) in enumerate(maps.items()) if k != 'root'], headers=headers))

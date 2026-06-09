@@ -3,7 +3,7 @@
   "num_per_node": 8,
   "accelerator": {
     "backend": "cuda",
-    "mem_gbs": 80,
+    "mem_gbs": 192,
     "op": {
       "matmul": {
         "tflops": 2250.0,

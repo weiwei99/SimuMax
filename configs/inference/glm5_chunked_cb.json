@@ -1,0 +1,34 @@
+{
+    "name": "glm5_chunked_cb",
+    "max_model_len": 32768,
+    "kv_cache_mem_fraction": 0.9,
+    "mesh": {
+        "world_size": 32,
+        "tp_size": 8,
+        "ep_size": 32,
+        "dtype": "bf16"
+    },
+    "workload": {
+        "mode": "fixed_concurrency",
+        "num_requests": 256,
+        "concurrency": 64,
+        "seed": 0,
+        "input_len": {"kind": "const", "value": 4096},
+        "output_len": {"kind": "const", "value": 256}
+    },
+    "engine": {
+        "enable_continuous_batching": true,
+        "enable_chunked_prefill": true,
+        "chunk_size": 2048,
+        "max_num_batched_tokens": 8192,
+        "max_num_seqs": 256,
+        "weight_dtype": "bf16",
+        "kv_cache_dtype": "bf16",
+        "page_size": 16
+    },
+    "slo": {
+        "ttft_slo_ms": 2000,
+        "tpot_slo_ms": 50,
+        "goodput_definition": "both"
+    }
+}

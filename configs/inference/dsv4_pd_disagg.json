@@ -1,0 +1,60 @@
+{
+    "name": "dsv4_pd_disagg",
+    "max_model_len": 32768,
+    "kv_cache_mem_fraction": 0.9,
+    "mesh": {
+        "world_size": 32,
+        "tp_size": 8,
+        "ep_size": 32,
+        "dtype": "bf16",
+        "weight_dtype": "fp4"
+    },
+    "workload": {
+        "mode": "poisson_arrival",
+        "num_requests": 512,
+        "qps": 8.0,
+        "seed": 0,
+        "input_len": {
+            "kind": "lognormal",
+            "mean": 4096,
+            "sigma": 0.5
+        },
+        "output_len": {
+            "kind": "lognormal",
+            "mean": 256,
+            "sigma": 0.6
+        }
+    },
+    "engine": {
+        "enable_continuous_batching": true,
+        "enable_chunked_prefill": true,
+        "chunk_size": 4096,
+        "max_num_batched_tokens": 8192,
+        "max_num_seqs": 256,
+        "pd_disaggregation": true,
+        "prefill_mesh": {
+            "world_size": 32,
+            "tp_size": 8,
+            "ep_size": 32,
+            "dtype": "bf16",
+            "weight_dtype": "fp4"
+        },
+        "decode_mesh": {
+            "world_size": 32,
+            "tp_size": 8,
+            "ep_size": 32,
+            "dtype": "bf16",
+            "weight_dtype": "fp4"
+        },
+        "kv_transfer_link": "inter_node",
+        "kv_transfer_overlap": true,
+        "weight_dtype": "fp4",
+        "kv_cache_dtype": "bf16",
+        "page_size": 16
+    },
+    "slo": {
+        "ttft_slo_ms": 1500,
+        "tpot_slo_ms": 40,
+        "goodput_definition": "both"
+    }
+}
